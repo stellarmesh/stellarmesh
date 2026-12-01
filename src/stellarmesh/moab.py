@@ -51,7 +51,6 @@ _MOAB_ELEMENT_TYPES: Final = {
 }
 
 _COMPLEMENT_SUFFIX: Final = "_comp"
-# MOAB truncates NAME tags to 32 bytes; "mat:" and "_comp" must both survive.
 MAX_COMPLEMENT_MATERIAL_LENGTH: Final = MOAB_MAX_MATERIAL_LENGTH - len(
     _COMPLEMENT_SUFFIX
 )
@@ -712,8 +711,8 @@ class DAGMCModel(MOABModel):
     @implicit_complement_material.setter
     def implicit_complement_material(self, name: Optional[str]):
         # DAGMC reads the complement material from a "mat:<name>_comp" group holding
-        # any one volume (the carrier). The carrier needs its own material without
-        # "_comp", otherwise DAGMC assigns the complement material to the carrier.
+        # any one volume (the carrier). DAGMC docs suggest the graveyard volume, but in
+        # Stellarmesh a graveyard is not required and is unecessary.
         carrier = None
         if name is not None:
             if not name:
@@ -861,8 +860,7 @@ class DAGMCModel(MOABModel):
         Args:
             mesh: Mesh from which to build DAGMC geometry.
             implicit_complement_material: Material assigned to the implicit
-                complement, the region outside every volume. At most 23 characters.
-                Defaults to None, which DAGMC treats as vacuum.
+                complement, the region outside every volume. Defaults to None (vacuum).
         """
         core = pymoab.core.Core()
         model = cls(core)

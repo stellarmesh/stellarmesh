@@ -595,7 +595,6 @@ class ImplicitComplementSphere(Model):
 
     @cached_property
     def sm_geom(self):
-        # One solid; the second material fills the implicit complement.
         return sm.Geometry(self.solids, [self.materials[0].name])
 
     @cached_property
@@ -606,8 +605,6 @@ class ImplicitComplementSphere(Model):
 
     @cached_property
     def geom_cad(self):
-        # A CSG sphere bounds the DAGMC universe so the complement region matches
-        # the CSG shell; bounded_universe() would use a box around the facets.
         path = Path(tempfile.mkdtemp()) / "dagmc.h5m"
         self.dagmc.write(str(path))
         universe = openmc.DAGMCUniverse(path)
