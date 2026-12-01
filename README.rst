@@ -19,6 +19,7 @@ supports the creation of DAGMC geometry from CAD models.
 * ✅ Imprinting and merging of conformal geometry
 * ✅ Mesh refinement
 * ✅ Mesh merging
+* ✅ Implicit complement materials
 * ✅ Programmatic manipulation of .h5m tags
 * ✅ Automated testing and integration
 
