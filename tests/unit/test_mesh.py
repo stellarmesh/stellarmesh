@@ -252,7 +252,7 @@ class TestMeshMerge:
         unnamed = sm.SurfaceMesh.from_geometry(geom_bd_sphere, sm.OCCSurfaceOptions())
         with pytest.raises(ValueError, match="without a material"):
             sm.Mesh.merge({"left": left, "unnamed": unnamed})
-        unnamed.entity_metadata(3, 1).material = "x" * 29
+        unnamed.entity_metadata(3, 1).material = "x" * 28
         with pytest.raises(ValueError, match="longer than"):
             sm.Mesh.merge({"left": left, "long": unnamed})
         with pytest.raises(ValueError, match="at least one mesh"):

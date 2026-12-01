@@ -69,7 +69,8 @@ except ImportError as e:
 
 logger = logging.getLogger(__name__)
 
-MOAB_MAX_MATERIAL_LENGTH = 28
+# MOAB NAME tags hold 32 bytes, including "mat:" and the closing null byte.
+MOAB_MAX_MATERIAL_LENGTH = 27
 
 
 def _parse_metadata(name: str) -> dict[str, str]:

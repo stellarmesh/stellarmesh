@@ -26,7 +26,7 @@ Volume groups
 * ``tag`` — the volume's Gmsh tag (matches the discrete entity tag in
   the same file).
 * ``material`` — a slug identifying the volume's material region.
-  Slugs are bounded to **28 characters** (a hard MOAB limit downstream
+  Slugs are bounded to **27 characters** (a hard MOAB limit downstream
   in the DAGMC pipeline).
 
 Every volume entity in the file must carry exactly one such physical

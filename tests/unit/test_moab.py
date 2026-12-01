@@ -204,10 +204,10 @@ class TestDAGMCModel:
             carrier.material = "lead_composite"
 
     def test_implicit_complement_material_validation(self, complement_model):
-        complement_model.implicit_complement_material = "a" * 23
-        assert complement_model.implicit_complement_material == "a" * 23
+        complement_model.implicit_complement_material = "a" * 22
+        assert complement_model.implicit_complement_material == "a" * 22
         with pytest.raises(ValueError):
-            complement_model.implicit_complement_material = "a" * 24
+            complement_model.implicit_complement_material = "a" * 23
         with pytest.raises(ValueError):
             complement_model.implicit_complement_material = ""
         with pytest.raises(ValueError):
