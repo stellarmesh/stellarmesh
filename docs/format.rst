@@ -26,7 +26,7 @@ Volume groups
 * ``tag`` — the volume's Gmsh tag (matches the discrete entity tag in
   the same file).
 * ``material`` — a slug identifying the volume's material region.
-  Slugs are bounded to **28 characters** (a hard MOAB limit downstream
+  Slugs are bounded to **27 characters** (a hard MOAB limit downstream
   in the DAGMC pipeline).
 
 Every volume entity in the file must carry exactly one such physical
@@ -70,6 +70,9 @@ When stellarmesh reads a conforming ``.msh`` file:
 
 * Each volume's ``material`` slug becomes a DAGMC ``mat:<slug>`` group
   in the output ``.h5m`` file.
+* The implicit complement, the region outside every volume, is vacuum
+  unless ``DAGMCModel.from_mesh(mesh, implicit_complement_material=...)``
+  or ``DAGMCModel.implicit_complement_material`` sets a material.
 * Surface ``forward_volume`` / ``reverse_volume`` populate DAGMC's
   surface-sense relationships.
 * Downstream tooling (e.g. OpenMC) maps the ``mat:<slug>`` groups to

@@ -21,7 +21,7 @@ from typing import Final, Optional, Union
 import numpy as np
 
 from ._core import PathLike
-from .mesh import Mesh
+from .mesh import MOAB_MAX_MATERIAL_LENGTH, Mesh
 
 try:
     import gmsh
@@ -49,6 +49,15 @@ _MOAB_ELEMENT_TYPES: Final = {
     4: (pymoab.types.MBTET, 4),
     5: (pymoab.types.MBHEX, 8),
 }
+
+_COMPLEMENT_SUFFIX: Final = "_comp"
+MAX_COMPLEMENT_MATERIAL_LENGTH: Final = MOAB_MAX_MATERIAL_LENGTH - len(
+    _COMPLEMENT_SUFFIX
+)
+
+
+def _is_complement_group(name: str) -> bool:
+    return name.startswith("mat:") and name.endswith(_COMPLEMENT_SUFFIX)
 
 
 @dataclass(frozen=True)
@@ -374,12 +383,21 @@ class DAGMCVolume(DAGMCEntitySet):
     def material(self) -> Optional[str]:
         """Name of the material assigned to this volume."""
         for group in self.groups:
-            if self in group and group.name.startswith("mat:"):
+            if group.name.startswith("mat:") and not _is_complement_group(group.name):
                 return group.name[4:]
         return None
 
     @material.setter
     def material(self, name: str):
+        if (
+            name
+            and _COMPLEMENT_SUFFIX in name
+            and any(_is_complement_group(g.name) for g in self.groups)
+        ):
+            raise ValueError(
+                f"Volume {self.global_id} holds the implicit complement group, so its "
+                f"material must not contain '{_COMPLEMENT_SUFFIX}'."
+            )
         existing_group = False
         for group in self.model.groups:
             if f"mat:{name}" == group.name:
@@ -388,7 +406,11 @@ class DAGMCVolume(DAGMCEntitySet):
                 group.add(self)
                 existing_group = True
 
-            elif self in group and group.name.startswith("mat:"):
+            elif (
+                self in group
+                and group.name.startswith("mat:")
+                and not _is_complement_group(group.name)
+            ):
                 group.remove(self)
 
         if not existing_group:
@@ -675,6 +697,57 @@ class DAGMCModel(MOABModel):
         )
         return [DAGMCGroup(self, handle) for handle in group_handles]
 
+    @property
+    def implicit_complement_material(self) -> Optional[str]:
+        """Material of the implicit complement, the region outside every volume.
+
+        DAGMC treats the implicit complement as vacuum when this is None.
+        """
+        for group in self.groups:
+            if _is_complement_group(group.name):
+                return group.name[4 : -len(_COMPLEMENT_SUFFIX)]
+        return None
+
+    @implicit_complement_material.setter
+    def implicit_complement_material(self, name: Optional[str]):
+        # DAGMC reads the complement material from a "mat:<name>_comp" group holding
+        # any one volume (the carrier). DAGMC docs suggest the graveyard volume, but in
+        # Stellarmesh a graveyard is not required and is unecessary.
+        carrier = None
+        if name is not None:
+            if not name:
+                raise ValueError("Implicit complement material must not be empty.")
+            if len(name) > MAX_COMPLEMENT_MATERIAL_LENGTH:
+                raise ValueError(
+                    f"Implicit complement material {name!r} is longer than "
+                    f"{MAX_COMPLEMENT_MATERIAL_LENGTH} characters; MOAB truncates "
+                    "group names to 32 bytes."
+                )
+            carrier = next(
+                (
+                    v
+                    for v in self.volumes
+                    if (m := v.material) and _COMPLEMENT_SUFFIX not in m
+                ),
+                None,
+            )
+            if carrier is None:
+                raise ValueError(
+                    "Implicit complement material needs a volume whose material is "
+                    f"set and does not contain '{_COMPLEMENT_SUFFIX}'."
+                )
+
+        for group in self.groups:
+            if _is_complement_group(group.name):
+                self._core.delete_entity(group.handle)
+
+        if carrier is None:
+            return
+
+        group = self.create_group(f"mat:{name}{_COMPLEMENT_SUFFIX}")
+        group.global_id = max((g.global_id for g in self.groups), default=0) + 1
+        group.add(carrier)
+
     @staticmethod
     def make_watertight(
         input_filename: PathLike,
@@ -780,11 +853,14 @@ class DAGMCModel(MOABModel):
     def from_mesh(
         cls,
         mesh: Mesh,
+        implicit_complement_material: Optional[str] = None,
     ) -> DAGMCModel:
         """Compose DAGMC MOAB .h5m file from mesh.
 
         Args:
             mesh: Mesh from which to build DAGMC geometry.
+            implicit_complement_material: Material assigned to the implicit
+                complement, the region outside every volume. Defaults to None (vacuum).
         """
         core = pymoab.core.Core()
         model = cls(core)
@@ -798,6 +874,8 @@ class DAGMCModel(MOABModel):
             node_tag_map = model._add_nodes(dim=2)
             surface_map = model._add_surfaces(mesh, node_tag_map)
             model._add_volumes(mesh, surface_map)
+            if implicit_complement_material is not None:
+                model.implicit_complement_material = implicit_complement_material
             model._finalize_file_set()
 
             return model
