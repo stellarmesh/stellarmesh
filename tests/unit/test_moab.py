@@ -1,6 +1,7 @@
 import build123d as bd
 import gmsh
 import numpy as np
+import pymoab.core
 import pytest
 import stellarmesh as sm
 from pymoab.rng import Range
@@ -13,6 +14,19 @@ def dagmc_model():
     geom = sm.Geometry([solid1, solid2], ["iron", "iron"])
     mesh = sm.SurfaceMesh.from_geometry(geom, sm.GmshSurfaceOptions(max_mesh_size=5))
     return sm.DAGMCModel.from_mesh(mesh)
+
+
+@pytest.fixture
+def complement_model():
+    solid1 = bd.Solid.make_sphere(10.0)
+    solid2 = bd.thicken(solid1.faces()[0], 10.0).solid()
+    geom = sm.Geometry([solid1, solid2], ["iron", "copper"])
+    mesh = sm.SurfaceMesh.from_geometry(geom, sm.GmshSurfaceOptions(max_mesh_size=5))
+    return sm.DAGMCModel.from_mesh(mesh, implicit_complement_material="water")
+
+
+def _complement_groups(model):
+    return [g for g in model.groups if g.name.endswith("_comp")]
 
 
 class TestDAGMCModel:
@@ -152,6 +166,52 @@ class TestDAGMCModel:
     def test_hash(self, dagmc_model):
         objects = {dagmc_model.surfaces[0], dagmc_model.volumes[0]}
         assert len(objects) == 2
+
+    def test_implicit_complement_material_default(self, dagmc_model):
+        assert dagmc_model.implicit_complement_material is None
+
+    def test_implicit_complement_material(self, complement_model, tmp_path):
+        model = complement_model
+        assert model.implicit_complement_material == "water"
+        groups = _complement_groups(model)
+        assert [g.name for g in groups] == ["mat:water_comp"]
+        assert len(groups[0].volumes) == 1
+        assert sorted(v.material for v in model.volumes) == ["copper", "iron"]
+
+        model.write(tmp_path / "c.h5m")
+        reloaded = sm.DAGMCModel(tmp_path / "c.h5m")
+        assert reloaded.implicit_complement_material == "water"
+
+    def test_implicit_complement_material_replace_and_clear(self, complement_model):
+        model = complement_model
+        model.implicit_complement_material = "air"
+        assert model.implicit_complement_material == "air"
+        assert [g.name for g in _complement_groups(model)] == ["mat:air_comp"]
+
+        model.implicit_complement_material = None
+        assert model.implicit_complement_material is None
+        assert _complement_groups(model) == []
+
+    def test_volume_material_keeps_implicit_complement(self, complement_model):
+        model = complement_model
+        carrier = _complement_groups(model)[0].volumes[0]
+        carrier.material = "lead"
+        assert carrier.material == "lead"
+        assert model.implicit_complement_material == "water"
+        assert carrier in _complement_groups(model)[0]
+
+        with pytest.raises(ValueError):
+            carrier.material = "lead_composite"
+
+    def test_implicit_complement_material_validation(self, complement_model):
+        complement_model.implicit_complement_material = "a" * 23
+        assert complement_model.implicit_complement_material == "a" * 23
+        with pytest.raises(ValueError):
+            complement_model.implicit_complement_material = "a" * 24
+        with pytest.raises(ValueError):
+            complement_model.implicit_complement_material = ""
+        with pytest.raises(ValueError):
+            sm.DAGMCModel(pymoab.core.Core()).implicit_complement_material = "water"
 
 
 class TestMOABModel:

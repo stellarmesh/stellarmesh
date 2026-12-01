@@ -70,6 +70,11 @@ When stellarmesh reads a conforming ``.msh`` file:
 
 * Each volume's ``material`` slug becomes a DAGMC ``mat:<slug>`` group
   in the output ``.h5m`` file.
+* The implicit complement, the region outside every volume, is vacuum
+  unless ``DAGMCModel.from_mesh(mesh, implicit_complement_material=...)``
+  or ``DAGMCModel.implicit_complement_material`` sets a material. That
+  material is written as a ``mat:<slug>_comp`` group holding one volume,
+  is limited to 23 characters, and is not stored in the ``.msh`` file.
 * Surface ``forward_volume`` / ``reverse_volume`` populate DAGMC's
   surface-sense relationships.
 * Downstream tooling (e.g. OpenMC) maps the ``mat:<slug>`` groups to

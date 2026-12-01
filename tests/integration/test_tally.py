@@ -549,9 +549,86 @@ class TorusSurface(Model):
         return [f1], ["vacuum"]
 
 
+class ImplicitComplementSphere(Model):
+    """Iron sphere surrounded by a beryllium implicit complement."""
+
+    radius = 20
+    outer_radius = 30
+
+    @cached_property
+    def materials(self):
+        mat1 = openmc.Material(name="1")
+        mat1.add_nuclide("Fe56", 1)
+        mat1.set_density("g/cm3", 1)
+
+        mat2 = openmc.Material(name="2")
+        mat2.add_nuclide("Be9", 1)
+        mat2.set_density("g/cm3", 1)
+        return openmc.Materials([mat1, mat2])
+
+    def get_comparison_tallies(self, geom_type):
+        mat_filter = openmc.MaterialFilter(self.materials)
+        tally = openmc.Tally(name="flux_tally")
+        tally.filters = [mat_filter]
+        tally.scores = ["flux"]
+        return openmc.Tallies([tally])
+
+    @cached_property
+    def source(self):
+        source = openmc.IndependentSource()
+        source.space = openmc.stats.Point((0, 0, 0))
+        source.angle = openmc.stats.Isotropic()
+        source.energy = openmc.stats.Discrete([14e6], [1])
+        return source
+
+    @cached_property
+    def geom_csg(self):
+        s1 = openmc.Sphere(r=self.radius)
+        s2 = openmc.Sphere(r=self.outer_radius, boundary_type="vacuum")
+        cell1 = openmc.Cell(fill=self.materials[0], region=-s1)
+        cell2 = openmc.Cell(fill=self.materials[1], region=+s1 & -s2)
+        return openmc.Geometry([cell1, cell2])
+
+    @cached_property
+    def solids(self):
+        return [bd.Solid.make_sphere(self.radius)]
+
+    @cached_property
+    def sm_geom(self):
+        # One solid; the second material fills the implicit complement.
+        return sm.Geometry(self.solids, [self.materials[0].name])
+
+    @cached_property
+    def dagmc(self):
+        return sm.DAGMCModel.from_mesh(
+            self.mesh, implicit_complement_material=self.materials[1].name
+        )
+
+    @cached_property
+    def geom_cad(self):
+        # A CSG sphere bounds the DAGMC universe so the complement region matches
+        # the CSG shell; bounded_universe() would use a box around the facets.
+        path = Path(tempfile.mkdtemp()) / "dagmc.h5m"
+        self.dagmc.write(str(path))
+        universe = openmc.DAGMCUniverse(path)
+        bound = openmc.Sphere(
+            surface_id=10000, r=self.outer_radius, boundary_type="vacuum"
+        )
+        return openmc.Geometry(
+            [openmc.Cell(cell_id=10000, fill=universe, region=-bound)]
+        )
+
+
 @pytest.mark.parametrize(
     "model_cls",
-    [NestedSpheres, NestedCylinders, NestedCylindersThroughHoleNX, Torus, TorusSurface],
+    [
+        NestedSpheres,
+        NestedCylinders,
+        NestedCylindersThroughHoleNX,
+        Torus,
+        TorusSurface,
+        ImplicitComplementSphere,
+    ],
 )
 def test_model(model_cls: Type[Model], tmp_path: Path):
     """Run CSG and DAGMC models and compare tallies for agreement."""
